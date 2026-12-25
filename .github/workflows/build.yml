@@ -4,7 +4,6 @@ on:
   push:
     branches: [main]
     tags: ["V*", "v*"]
-  pull_request:
   workflow_dispatch:
 
 jobs:
@@ -25,7 +24,7 @@ jobs:
             target: aarch64-apple-darwin
             artifact: clevo-control-center-macos-arm64
             kind: macos
-          - os: macos-13
+          - os: macos-latest
             target: x86_64-apple-darwin
             artifact: clevo-control-center-macos-x64
             kind: macos
@@ -33,7 +32,14 @@ jobs:
     runs-on: ${{ matrix.os }}
 
     steps:
-      - uses: actions/checkout@v4
+      # 本仓库为 SHA-256 git 对象格式，actions/checkout 不支持 sha256 ref，改用源码归档包下载。
+      - name: Fetch source archive
+        shell: bash
+        run: |
+          curl -L --fail -o source.tar.gz "https://codeload.github.com/${{ github.repository }}/tar.gz/${{ github.ref_name }}"
+          tar -xzf source.tar.gz
+          SRC_DIR=$(tar -tzf source.tar.gz | head -1 | cut -d/ -f1)
+          echo "SRC_DIR=$SRC_DIR" >> $GITHUB_ENV
 
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
@@ -46,30 +52,25 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libx11-dev libxkbcommon-dev libwayland-dev libxcb1-dev libxrandr-dev libxi-dev libxcursor-dev libgl1-mesa-dev pkg-config
 
-      - name: Build (Windows)
-        if: matrix.kind == 'windows'
-        run: cargo build --release --target ${{ matrix.target }}
-
-      - name: Build (Linux / macOS)
-        if: matrix.kind != 'windows'
-        run: cargo build --release --target ${{ matrix.target }}
+      - name: Build
+        run: cargo build --release --manifest-path "$SRC_DIR/Cargo.toml" --target ${{ matrix.target }}
 
       - name: Package (Windows)
         if: matrix.kind == 'windows'
-        shell: pwsh
+        shell: bash
         run: |
-          New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Copy-Item "target/${{ matrix.target }}/release/clevo-cc-win.exe" "dist/Clevo-Control-Center.exe"
-          Compress-Archive -Path dist/Clevo-Control-Center.exe -DestinationPath "${{ matrix.artifact }}.zip"
-          Write-Output "ARTIFACT_FILE=${{ matrix.artifact }}.zip" >> $env:GITHUB_ENV
+          mkdir -p dist
+          cp "$SRC_DIR/target/${{ matrix.target }}/release/clevo-cc-win.exe" "dist/Clevo-Control-Center.exe"
+          tar -czf "${{ matrix.artifact }}.tar.gz" -C dist Clevo-Control-Center.exe
+          echo "ARTIFACT_FILE=${{ matrix.artifact }}.tar.gz" >> $GITHUB_ENV
 
       - name: Package (Linux / macOS)
         if: matrix.kind != 'windows'
         shell: bash
         run: |
           mkdir -p dist
-          cp "target/${{ matrix.target }}/release/clevo-cc-win" dist/Clevo-Control-Center
-          cp README.md LICENSE-MIT.txt NOTICE.md dist/
+          cp "$SRC_DIR/target/${{ matrix.target }}/release/clevo-cc-win" dist/Clevo-Control-Center
+          cp "$SRC_DIR/README.md" "$SRC_DIR/LICENSE-MIT.txt" "$SRC_DIR/NOTICE.md" dist/
           tar -czf "${{ matrix.artifact }}.tar.gz" -C dist .
           echo "ARTIFACT_FILE=${{ matrix.artifact }}.tar.gz" >> $GITHUB_ENV
 
