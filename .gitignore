@@ -1,0 +1,16 @@
+# Rust build output
+/target/
+
+# Built binary (publish via GitHub Releases instead of committing)
+/clevo-cc-win.exe
+
+# Local runtime state & logs
+/config/settings.json
+/logs/
+*.clevo_cc.bak
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

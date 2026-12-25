@@ -1,0 +1,8 @@
+[target.x86_64-pc-windows-msvc]
+linker = 'D:\Rust\toolchain\lib\rustlib\x86_64-pc-windows-msvc\bin\rust-lld.exe'
+
+[source.crates-io]
+replace-with = 'tuna'
+
+[source.tuna]
+registry = 'sparse+https://mirrors.tuna.tsinghua.edu.cn/crates.io-index/'
