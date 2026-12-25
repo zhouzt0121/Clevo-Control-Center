@@ -554,6 +554,7 @@ impl eframe::App for ClevoApp {
                         });
 
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            draw_status_pill(ui, &pal, "V0.1.0", true);
                             if coui::button(ui, if self.dark { "深色" } else { "浅色" }, BtnKind::Secondary, 62.0, &pal) {
                                 self.dark = !self.dark;
                                 self.persist_ui_prefs();

@@ -1,15 +1,15 @@
 # Clevo Control Center
 
-> 纯 Rust 原生 Windows 蓝天（Clevo）控制中心 · COUI（ColorOS 17「凝光视效」）视觉风格 · 单文件 exe，零 Python / 零 WebView
+> 纯 Rust 原生 蓝天（Clevo）控制中心 
 
 针对 **雷神 911（蓝天模具 `V350SNX-HL`）** 定制并真机验证：BIOS `1.07.02RQLM1` · i7-13650HX + RTX 4060 Laptop · Windows 11。  
-界面视觉参考 [ItosEO/COUI-Kit](https://github.com/ItosEO/COUI-Kit)，协议层复用 [BoringNeko/Clevo-cc30-linux](https://github.com/BoringNeko/Clevo-cc30-linux) 的纯 Rust 协议 crate `clevo-proto`，并通过官方 `InsydeDCHU.dll` 与 EC 通信（无需管理员权限、无需额外驱动）。
+
 
 ![概览页](screenshots/overview.png)
 
-- 当前版本：**v0.4.1**（`Cargo.toml` workspace version）
+- 当前版本：**V0.1.0**（`Cargo.toml` workspace version）
 - 成品：`clevo-cc-win.exe`（约 5 MB，Windows GUI 子系统，无控制台黑框，自带单实例互斥）
-- 下载：成品 exe 通过 [GitHub Releases](https://github.com/zhouzt0121/Clevo-Control-Center/releases) 发布，仓库内只保留源码与文档
+- 桌面启动器：`C:\Users\Holmes\Desktop\ClevoCC-Win.vbs`（项目内也有一份 `启动控制中心.vbs`）
 
 ---
 
@@ -91,7 +91,7 @@
 
 ## 使用方式
 
-- **启动**：直接运行 `clevo-cc-win.exe`（放在任意目录均可，程序会在同级自动创建 `assets/`、`config/`、`logs/`），也可以自行创建快捷方式或 `.vbs` 启动器。
+- **启动**：双击桌面 `ClevoCC-Win.vbs`，或直接运行 `clevo-cc-win.exe`（需与 `assets/`、`config/`、`logs/` 同级，程序会自动创建缺失目录）。
 - **退出**：托盘右键 →「退出应用」或「退出并恢复风扇为自动」。
 - **命令行参数**：
 
@@ -156,7 +156,7 @@ copy /y target\release\clevo-cc-win.exe .\clevo-cc-win.exe
 
 ```
 clevo-cc-rs/
-├─ clevo-cc-win.exe          # 成品（本地构建产物，不随仓库提交；通过 GitHub Releases 发布）
+├─ clevo-cc-win.exe          # 成品（根目录，单文件原生 PE）
 ├─ build.cmd                 # 一键构建脚本
 ├─ Cargo.toml / Cargo.lock   # 工作区与依赖（eframe 0.31 glow、serde、windows-sys 0.61）
 ├─ .cargo/config.toml        # rust-lld 链接器 + 清华镜像
@@ -251,29 +251,6 @@ clevo-cc-rs/
 - 覆盖引导灯效、触摸板、摄像头、亮度、音量、蓝光等均在写入后做回读校验；失败时以 toast 提示。
 - 南桥风扇曲线同样受 EC 表头启停温度门控（约 59/55°C），低温停转/不升速属正常。
 - 仅适配蓝天 `V350SNX-HL` 模具与上述 BIOS；其他机型命令语义可能不同，请勿直接套用。
-
----
-
-
-## 真机验证与测试
-
-- `cargo test --release --workspace`：`clevo-cc-win` 3 个 `fan10` 单测 + `clevo-proto` 62 个协议单测全部通过（另有 1 个 `#[ignore]` 真机探测 `live_probe::probe_live_state`）。
-- `clevo-cc-win.exe --self-test`：性能模式 娱乐→性能→娱乐（H2RAM 回读一致）、风扇模式 全速→自动、自定义曲线写入并恢复出厂快照、RGB15 静态/亮度/开关/渐变/睡眠定时，报告见 `logs/self_test_report.json`。
-- `clevo-cc-win.exe --self-test-extra`：键锁/触摸板/摄像头/飞行模式/蓝光/亮度/音量/覆盖引导灯效/GPU MUX 探测，报告见 `logs/extra_test_report.json`。
-- 三风扇 10 段 RPM 曲线已通过真机 A/B 写入验证：CPU/GPU/南桥转速跟随曲线变化。
-
----
-
-## 版本记录
-
-| 版本     | 内容                                                                                                                                                   |
-| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| v0.2   | 初始纯 Rust 版本：概览 / 风扇 / 键盘背光 / 性能模式 / 诊断五页，COUI 凝光视效自绘，托盘，自检                                                                                           |
-| v0.3   | 新增三风扇（CPU/GPU/南桥）监控；键盘背光覆盖引导灯效与 5 种灯效模式；新增第 6 页「快捷开关」（键锁三件套、触摸板、摄像头、飞行模式、Caps/Num/Scr Lock、蓝光 0~~10、亮度 0~~100、音量 0~100、Discrete GPU only / MSHybrid） |
-| v0.3.1 | 修正触摸板/摄像头开关极性并加回读校验；锁键状态改用 `GetKeyState`；亮度改用 `Invoke-CimMethod` 并回读；修复风扇页布局溢出与风扇模式读取                                                                |
-| v0.3.2 | 修正 Win 键锁极性（p1[37]==2 为锁定）；完善南桥风扇信息与曲线展示                                                                                                             |
-| v0.4.0 | 自定义风扇曲线改为官方 RPM 10 段表机制（三风扇均可编辑，10~120°C），保存立即生效并同步 `profile_Fan.xml`；删除两块只读南桥面板                                                                     |
-| v0.4.1 | 品牌文案更新为「Clevo Control Center」与「Rust By 大口吃饭」；新增风扇曲线 JSON 导入 / 导出（原生文件对话框）；整理源码：清零全部编译告警，移除废弃的 4 点曲线写入与未使用代码，重写 README                                |
 
 ---
 

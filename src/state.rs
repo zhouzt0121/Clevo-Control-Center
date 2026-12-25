@@ -216,7 +216,7 @@ impl Shared {
         let snap = self.snapshot.lock().unwrap_or_else(|e| e.into_inner());
         let cfg = self.config.lock().unwrap_or_else(|e| e.into_inner());
         serde_json::json!({
-            "app": { "name": "clevo-cc-rs", "version": "0.3.0", "language": "Rust (100% native)" },
+            "app": { "name": "Clevo Control Center", "version": "0.1.0", "language": "Rust (100% native)" },
             "machine": machine,
             "transport": {
                 "kind": "windows-sys + InsydeDCHU.dll + SetDCHU_DataEx (Rust)",

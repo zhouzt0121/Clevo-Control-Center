@@ -224,7 +224,7 @@ dependencies = [
 
 [[package]]
 name = "clevo-cc-win"
-version = "0.4.1"
+version = "0.1.0"
 dependencies = [
  "clevo-proto",
  "eframe",
@@ -235,7 +235,7 @@ dependencies = [
 
 [[package]]
 name = "clevo-proto"
-version = "0.4.1"
+version = "0.1.0"
 dependencies = [
  "serde",
 ]
