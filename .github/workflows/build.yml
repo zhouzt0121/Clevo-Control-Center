@@ -37,9 +37,7 @@ jobs:
         shell: bash
         run: |
           curl -L --fail -o source.tar.gz "https://codeload.github.com/${{ github.repository }}/tar.gz/${{ github.ref_name }}"
-          tar -xzf source.tar.gz
-          SRC_DIR=$(tar -tzf source.tar.gz | head -1 | cut -d/ -f1)
-          echo "SRC_DIR=$SRC_DIR" >> $GITHUB_ENV
+          python -c "import tarfile,os; tarfile.open('source.tar.gz').extractall('src'); print('SRC_DIR=src/'+os.listdir('src')[0])" >> $GITHUB_ENV
 
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
