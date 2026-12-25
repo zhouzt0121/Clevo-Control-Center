@@ -3,7 +3,7 @@
 //! DCHU rules (fan mode 121/1, perf mode 121/25, RGB15 command 103 on KBTP=6).
 //! Three-fan 10-point RPM curves live in `fan10.rs`. EC Mode 4 is read-only and never written.
 
-use crate::win_dchu::DchuTransport;
+use crate::platform_dchu::DchuTransport;
 use clevo_proto::capability::{capabilities_from_gcmd, GcmdCapabilities};
 use clevo_proto::fan_curve::{parse_curve, FanCurve, FanCurveInfo, FanPoint};
 use clevo_proto::fan_status::{parse_fan_status, TdpClass};
@@ -164,6 +164,20 @@ impl Hardware {
 
     /// Two-step H2RAM read of EC_RAM[0x1D9] via 0x6B (107) and 0x73 (115).
     pub fn read_perf_mode(&self) -> (Option<String>, u8) {
+        #[cfg(target_os = "linux")]
+        {
+            let name = self.transport.sysfs_perf_mode();
+            let m = match name.as_deref() {
+                Some("quiet") => Some("quiet".to_string()),
+                Some("pwrsaving") => Some("pwrsaving".to_string()),
+                Some("performance") => Some("performance".to_string()),
+                Some("entertainment") => Some("entertainment".to_string()),
+                Some("mode4") => Some("mode4".to_string()),
+                _ => None,
+            };
+            return (m, self.transport.read_perf_reg());
+        }
+        #[allow(unreachable_code)]
         self.transport.write_buffer(107, &[0xD9, 0, 0, 0]);
         let (_, buf) = self.transport.call_buffer(115, &[0u8; 256]);
         let raw = buf[0];
@@ -242,6 +256,7 @@ impl Hardware {
         (0xF0u32 << 24) | ((b as u32) << 16) | ((r as u32) << 8) | (g as u32)
     }
 
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub fn set_rgb(
         &self,
         enabled: bool,

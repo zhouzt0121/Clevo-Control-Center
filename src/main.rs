@@ -6,7 +6,7 @@
 //!
 //! Module map:
 //! - `coui`      COUI visual components (palette, contour/spotlight lighting, switch, slider, segmented)
-//! - `win_dchu`  dynamic FFI to the official `InsydeDCHU.dll`
+//! - `platform_dchu` / `win_dchu` / `linux_dchu` / `offline_dchu`: per-OS EC hardware transports
 //! - `hw`        high-level hardware actions (fan mode, perf mode, RGB15)
 //! - `fan10`     three-fan 10-point RPM fan tables, XML mirror and JSON import/export
 //! - `extra`     quick switches, blue-light gamma, CoreAudio volume, GPU MUX, override boot effect
@@ -23,7 +23,13 @@ mod hw;
 mod state;
 mod sysmon;
 mod tray;
+#[cfg(windows)]
 mod win_dchu;
+#[cfg(target_os = "linux")]
+mod linux_dchu;
+#[cfg(not(any(windows, target_os = "linux")))]
+mod offline_dchu;
+mod platform_dchu;
 
 use coui::{arc_ring, progress_bar, radial_glow, BtnKind, Palette};
 use eframe::egui;
@@ -40,7 +46,7 @@ use state::{Shared, TrayAction};
 
 #[cfg(target_os = "windows")]
 mod single_instance_win {
-    use crate::win_dchu::wide;
+    use crate::platform_dchu::wide;
     use windows_sys::Win32::Foundation::GetLastError;
     use windows_sys::Win32::System::Threading::CreateMutexW;
     use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONINFORMATION, MB_OK};
@@ -67,6 +73,7 @@ mod single_instance_win {
     }
 }
 
+#[cfg(windows)]
 fn run_self_test(app_root: &std::path::Path) {
     let mut report = serde_json::json!({});
     match hw::Hardware::new() {
@@ -135,9 +142,10 @@ fn run_self_test(app_root: &std::path::Path) {
     std::process::exit(0);
 }
 
+#[cfg(windows)]
 fn run_extra_self_test(app_root: &std::path::Path) {
     let mut report = serde_json::json!({});
-    match win_dchu::DchuTransport::load() {
+    match platform_dchu::DchuTransport::load() {
         Ok(t) => {
             report["transport_has_ex"] = serde_json::json!(t.has_ex());
             // 1. Key locks idempotent write of current values
@@ -187,12 +195,14 @@ fn run_extra_self_test(app_root: &std::path::Path) {
 }
 
 fn main() {
+    #[cfg(windows)]
     if std::env::args().any(|a| a == "--self-test-extra") {
         let exe_dir = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf())).unwrap_or_default();
         let app_root = if exe_dir.join("Cargo.toml").exists() { exe_dir } else { exe_dir.parent().unwrap().to_path_buf() };
         run_extra_self_test(&app_root);
         return;
     }
+    #[cfg(windows)]
     if std::env::args().any(|a| a == "--self-test") {
         let exe_dir = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf())).unwrap_or_default();
         let app_root = if exe_dir.join("Cargo.toml").exists() { exe_dir } else { exe_dir.parent().unwrap().to_path_buf() };
@@ -229,8 +239,8 @@ fn main() {
                 use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK};
                 MessageBoxW(
                     std::ptr::null_mut(),
-                    win_dchu::wide(&format!("硬件通道初始化失败：\n{}", e)).as_ptr(),
-                    win_dchu::wide("Clevo Control Center").as_ptr(),
+                    platform_dchu::wide(&format!("硬件通道初始化失败：\n{}", e)).as_ptr(),
+                    platform_dchu::wide("Clevo Control Center").as_ptr(),
                     MB_OK | MB_ICONERROR,
                 );
             }
@@ -282,11 +292,28 @@ fn main() {
 }
 
 fn setup_fonts(ctx: &egui::Context) {
-    for path in [r"C:\Windows\Fonts\msyh.ttc", r"C:\Windows\Fonts\msyh.ttf", r"C:\Windows\Fonts\simhei.ttf", r"C:\Windows\Fonts\Deng.ttf"] {
+    let candidates: &[&str] = if cfg!(windows) {
+        &[r"C:/Windows/Fonts/msyh.ttc", r"C:/Windows/Fonts/msyh.ttf", r"C:/Windows/Fonts/simhei.ttf", r"C:/Windows/Fonts/Deng.ttf"]
+    } else if cfg!(target_os = "macos") {
+        &[
+            "/System/Library/Fonts/PingFang.ttc",
+            "/System/Library/Fonts/STHeiti Medium.ttc",
+            "/System/Library/Fonts/Hiragino Sans GB.ttc",
+        ]
+    } else {
+        &[
+            "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+            "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
+            "/usr/share/fonts/opentype/noto/NotoSansCJKsc-Regular.otf",
+            "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
+            "/usr/share/fonts/truetype/arphic/uming.ttc",
+        ]
+    };
+    for path in candidates {
         if let Ok(bytes) = std::fs::read(path) {
             let mut fonts = egui::FontDefinitions::default();
             fonts.font_data.insert(
-                "msyh".to_owned(),
+                "cjk".to_owned(),
                 std::sync::Arc::new(egui::FontData {
                     font: std::borrow::Cow::Owned(bytes),
                     index: 0,
@@ -294,7 +321,7 @@ fn setup_fonts(ctx: &egui::Context) {
                 }),
             );
             for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
-                fonts.families.entry(family).or_default().push("msyh".to_owned());
+                fonts.families.entry(family).or_default().push("cjk".to_owned());
             }
             ctx.set_fonts(fonts);
             return;
@@ -486,7 +513,7 @@ impl eframe::App for ClevoApp {
         #[cfg(target_os = "windows")]
         unsafe {
             use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, PostMessageW, WM_CLOSE};
-            let hwnd = FindWindowW(win_dchu::wide("ClevoCCRsTrayWnd").as_ptr(), std::ptr::null());
+            let hwnd = FindWindowW(platform_dchu::wide("ClevoCCRsTrayWnd").as_ptr(), std::ptr::null());
             if !hwnd.is_null() {
                 PostMessageW(hwnd, WM_CLOSE, 0, 0);
             }
@@ -496,6 +523,7 @@ impl eframe::App for ClevoApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.process_tray(ctx);
 
+        #[cfg(windows)]
         if ctx.input(|i| i.viewport().close_requested()) && !self.allow_close {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
@@ -574,6 +602,24 @@ impl eframe::App for ClevoApp {
                 });
 
             ui.add_space(4.0);
+
+            if !self.shared.hw.transport.is_available() {
+                egui::Frame::new()
+                    .fill(Color32::from_rgba_unmultiplied(255, 180, 0, 28))
+                    .corner_radius(CornerRadius::same(14))
+                    .inner_margin(Margin { left: 16, right: 16, top: 10, bottom: 10 })
+                    .outer_margin(Margin { left: pad_x, right: pad_x, top: 0, bottom: 6 })
+                    .show(ui, |ui| {
+                        ui.label(
+                            RichText::new(format!(
+                                "当前环境：{}（界面功能可浏览与测试，硬件写入不可用）",
+                                self.shared.hw.transport.dll_path
+                            ))
+                            .size(12.5)
+                            .color(pal.text),
+                        );
+                    });
+            }
 
             let content_w = (avail_w - 2.0 * pad_x as f32).max(600.0);
             egui::ScrollArea::vertical().hscroll(false).auto_shrink([false, false]).show(ui, |ui| {

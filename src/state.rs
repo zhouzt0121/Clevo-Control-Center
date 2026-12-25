@@ -680,6 +680,7 @@ fn worker_loop(shared: Arc<Shared>, rx: mpsc::Receiver<Cmd>) {
     }
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
 #[derive(Debug, Clone)]
 pub enum TrayAction {
     ShowWindow,

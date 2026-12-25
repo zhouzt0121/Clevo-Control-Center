@@ -2,17 +2,28 @@
 //! and GPU MUX target control. All command parameters and value directions were verified from
 //! vendor `CC40.exe` (`Interface_Preference`), `FnKey.exe` and `KBLED.dll` (`CC.RGBKB`) IL and live tests.
 
-use crate::win_dchu::{wide, DchuTransport};
+use crate::platform_dchu::DchuTransport;
+#[cfg(windows)]
+use crate::platform_dchu::wide;
 use serde::Serialize;
 use std::process::Command;
+#[cfg(windows)]
 use windows_sys::core::GUID;
+#[cfg(windows)]
 use windows_sys::Win32::Foundation::HWND;
+#[cfg(windows)]
 use std::os::windows::process::CommandExt;
+#[cfg(windows)]
 use windows_sys::Win32::Graphics::Gdi::{GetDC, ReleaseDC};
+#[cfg(windows)]
 use windows_sys::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED};
+#[cfg(windows)]
 use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
+#[cfg(windows)]
 use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD};
+#[cfg(windows)]
 use windows_sys::Win32::UI::ColorSystem::SetDeviceGammaRamp;
+#[cfg(windows)]
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{keybd_event, GetKeyState};
 
 #[derive(Debug, Clone, Serialize)]
@@ -116,6 +127,7 @@ pub fn read_touchpad_enabled(t: &DchuTransport) -> bool {
     t.read_app_settings(1, 10, 1)[0] == 1
 }
 
+#[cfg(windows)]
 fn send_win_ctrl_f24() {
     unsafe {
         // Exact key sequence from vendor Send_Win_Ctrl_F24 IL (keybd_event vk, scan=0, flags, extra=0).
@@ -133,8 +145,11 @@ pub fn set_touchpad_enabled(t: &DchuTransport, target_enabled: bool) -> Result<(
     let target_byte: u8 = if target_enabled { 1 } else { 0 };
     if target_byte != cur {
         // Simulate vendor hotkey combo once (handled by running FnKey.exe hotkey daemon), then write state.
-        send_win_ctrl_f24();
-        std::thread::sleep(std::time::Duration::from_millis(220));
+        #[cfg(windows)]
+        {
+            send_win_ctrl_f24();
+            std::thread::sleep(std::time::Duration::from_millis(220));
+        }
     }
     if !t.write_app_settings(1, 10, &[target_byte]) {
         return Err("写入触摸板状态失败".into());
@@ -166,6 +181,7 @@ pub fn set_camera_enabled(t: &DchuTransport, target_enabled: bool) -> Result<(),
 
 // ------------------------------------------------------------------ airplane mode
 
+#[cfg(windows)]
 fn read_hklm_default_dword(subkey: &str) -> Option<u32> {
     let key = wide(subkey);
     let mut val: u32 = 0;
@@ -186,12 +202,14 @@ fn read_hklm_default_dword(subkey: &str) -> Option<u32> {
     }
 }
 
+#[cfg(windows)]
 pub fn read_airplane_on() -> bool {
     read_hklm_default_dword(r"SYSTEM\CurrentControlSet\Control\RadioManagement\SystemRadioState")
         .map(|v| v != 0)
         .unwrap_or(false)
 }
 
+#[cfg(windows)]
 pub fn set_airplane(t: &DchuTransport, on: bool) -> Result<(), String> {
     type SetAirplaneFn = unsafe extern "system" fn(i32) -> i32;
     unsafe {
@@ -213,11 +231,13 @@ pub fn set_airplane(t: &DchuTransport, on: bool) -> Result<(), String> {
 
 // ------------------------------------------------------------------ Caps / Num / Scroll Lock
 
+#[cfg(windows)]
 pub fn get_lock_key(vk: i32) -> bool {
     // GetKeyState low bit is the toggle (locked) state; GetAsyncKeyState low bit only means "pressed since last query".
     unsafe { (GetKeyState(vk) & 1) != 0 }
 }
 
+#[cfg(windows)]
 pub fn set_lock_key(vk: i32, target_on: bool) -> Result<(), String> {
     if get_lock_key(vk) != target_on {
         unsafe {
@@ -233,12 +253,14 @@ pub fn set_lock_key(vk: i32, target_on: bool) -> Result<(), String> {
 
 #[repr(C)]
 #[derive(Clone, Copy)]
+#[cfg(windows)]
 struct GammaRamp {
     red: [u16; 256],
     green: [u16; 256],
     blue: [u16; 256],
 }
 
+#[cfg(windows)]
 pub fn set_bluelight(t: &DchuTransport, level: u8) -> Result<(), String> {
     let lvl = level.min(10);
     // Vendor SetBlueLightFilter: db = (level) / 10 + 1.0 (level 0 -> 1.0 identity, level 10 -> 2.0)
@@ -272,8 +294,10 @@ pub fn read_bluelight_level(t: &DchuTransport) -> u8 {
 
 // ------------------------------------------------------------------ Screen brightness via WMI (hidden, worker thread)
 
+#[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
+#[cfg(windows)]
 pub fn read_brightness_wmi() -> Option<u8> {
     let out = Command::new("powershell.exe")
         .args([
@@ -287,6 +311,7 @@ pub fn read_brightness_wmi() -> Option<u8> {
     String::from_utf8_lossy(&out.stdout).trim().parse::<u8>().ok().map(|v| v.min(100))
 }
 
+#[cfg(windows)]
 pub fn set_brightness_wmi(val: u8) -> Result<(), String> {
     let v = val.min(100);
     // CimInstance exposes WMI methods via Invoke-CimMethod (direct $_.WmiSetBrightness(...) fails silently with exit code 0).
@@ -316,10 +341,14 @@ pub fn set_brightness_wmi(val: u8) -> Result<(), String> {
 
 // ------------------------------------------------------------------ CoreAudio volume via minimal COM vtables
 
+#[cfg(windows)]
 const CLSID_MMDEVICE_ENUMERATOR: GUID = GUID::from_u128(0xbcde0395_e52f_467c_8e3d_c4579291692e);
+#[cfg(windows)]
 const IID_IMM_DEVICE_ENUMERATOR: GUID = GUID::from_u128(0xa95664d2_9614_4f35_a746_de8db63617e6);
+#[cfg(windows)]
 const IID_IAUDIO_ENDPOINT_VOLUME: GUID = GUID::from_u128(0x5cdf2c82_841e_4546_9722_0cf74078229a);
 
+#[cfg(windows)]
 pub struct AudioEndpoint {
     enumerator: *mut core::ffi::c_void,
     device: *mut core::ffi::c_void,
@@ -327,8 +356,10 @@ pub struct AudioEndpoint {
     com_initialized: bool,
 }
 
+#[cfg(windows)]
 unsafe impl Send for AudioEndpoint {}
 
+#[cfg(windows)]
 unsafe fn vfn<T: Copy>(obj: *mut core::ffi::c_void, index: usize) -> T {
     let obj_ptr = obj as *mut *mut core::ffi::c_void;
     let vtbl = *obj_ptr as *const *const core::ffi::c_void;
@@ -336,6 +367,7 @@ unsafe fn vfn<T: Copy>(obj: *mut core::ffi::c_void, index: usize) -> T {
     std::mem::transmute_copy(&fptr)
 }
 
+#[cfg(windows)]
 impl AudioEndpoint {
     pub fn new() -> Result<Self, String> {
         unsafe {
@@ -418,6 +450,7 @@ impl AudioEndpoint {
     }
 }
 
+#[cfg(windows)]
 impl Drop for AudioEndpoint {
     fn drop(&mut self) {
         unsafe {
@@ -432,6 +465,127 @@ impl Drop for AudioEndpoint {
                 CoUninitialize();
             }
         }
+    }
+}
+
+// ------------------------------------------------------------------ Non-Windows platform fallbacks
+
+#[cfg(not(windows))]
+fn backlight_nodes() -> Vec<std::path::PathBuf> {
+    let dir = std::path::Path::new("/sys/class/backlight");
+    std::fs::read_dir(dir)
+        .ok()
+        .map(|it| it.filter_map(|e| e.ok()).map(|e| e.path()).collect())
+        .unwrap_or_default()
+}
+
+#[cfg(not(windows))]
+pub fn read_brightness_wmi() -> Option<u8> {
+    for node in backlight_nodes() {
+        let cur = std::fs::read_to_string(node.join("brightness")).ok()?.trim().parse::<u32>().ok()?;
+        let max = std::fs::read_to_string(node.join("max_brightness")).ok()?.trim().parse::<u32>().ok()?;
+        if max > 0 {
+            return Some(((cur * 100 + max / 2) / max).min(100) as u8);
+        }
+    }
+    None
+}
+
+#[cfg(not(windows))]
+pub fn set_brightness_wmi(_val: u8) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    for node in backlight_nodes() {
+        let max = std::fs::read_to_string(node.join("max_brightness"))
+            .ok()
+            .and_then(|s| s.trim().parse::<u32>().ok())
+            .unwrap_or(0);
+        if max > 0 {
+            let target = (_val.min(100) as u32 * max + 50) / 100;
+            std::fs::write(node.join("brightness"), target.to_string())
+                .map_err(|e| format!("写入 sysfs 亮度失败（可能需要 root 或 backlight 组权限）: {}", e))?;
+            return Ok(());
+        }
+    }
+    Err("当前平台/环境不支持屏幕亮度控制（Linux 需 /sys/class/backlight 与写权限）".into())
+}
+
+#[cfg(not(windows))]
+pub fn read_airplane_on() -> bool {
+    false
+}
+
+#[cfg(not(windows))]
+pub fn set_airplane(_t: &DchuTransport, _on: bool) -> Result<(), String> {
+    Err("当前平台不支持飞行模式硬件控制".into())
+}
+
+#[cfg(not(windows))]
+pub fn get_lock_key(_vk: i32) -> bool {
+    false
+}
+
+#[cfg(not(windows))]
+pub fn set_lock_key(_vk: i32, _target_on: bool) -> Result<(), String> {
+    Err("当前平台不支持锁键状态控制".into())
+}
+
+#[cfg(not(windows))]
+pub fn set_bluelight(_t: &DchuTransport, _level: u8) -> Result<(), String> {
+    Err("当前平台不支持 GDI 蓝光滤镜".into())
+}
+
+#[cfg(not(windows))]
+pub struct AudioEndpoint;
+
+#[cfg(not(windows))]
+impl AudioEndpoint {
+    pub fn new() -> Result<Self, String> {
+        Ok(Self)
+    }
+
+    pub fn get_volume(&self) -> Option<u8> {
+        #[cfg(target_os = "macos")]
+        let out = Command::new("osascript")
+            .args(["-e", "output volume of (get volume settings)"])
+            .output()
+            .ok()?;
+        #[cfg(target_os = "linux")]
+        let out = Command::new("pactl")
+            .args(["get-sink-volume", "@DEFAULT_SINK@"])
+            .output()
+            .ok()?;
+        let text = String::from_utf8_lossy(&out.stdout);
+        text.split_whitespace()
+            .find_map(|tok| tok.trim_end_matches('%').parse::<u8>().ok())
+            .map(|v| v.min(100))
+    }
+
+    pub fn set_volume(&self, pct: u8) -> Result<(), String> {
+        let v = pct.min(100).to_string();
+        #[cfg(target_os = "macos")]
+        {
+            let status = Command::new("osascript")
+                .args(["-e", &format!("set volume output volume {}", v)])
+                .status()
+                .map_err(|e| format!("设置音量失败: {}", e))?;
+            if !status.success() {
+                return Err("osascript 设置音量失败".into());
+            }
+            return Ok(());
+        }
+        #[cfg(target_os = "linux")]
+        {
+            let status = Command::new("pactl")
+                .args(["set-sink-volume", "@DEFAULT_SINK@", &format!("{}%", v)])
+                .status()
+                .map_err(|e| format!("设置音量失败（需要 pactl / PipeWire-Pulse）: {}", e))?;
+            if !status.success() {
+                return Err("pactl 设置音量失败".into());
+            }
+            return Ok(());
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+        Err("当前平台不支持音量控制".into())
     }
 }
 
@@ -483,6 +637,7 @@ pub fn read_override_boot(t: &DchuTransport) -> bool {
     t.read_app_settings(2, 7, 1)[0] == 1
 }
 
+#[allow(dead_code)]
 pub fn read_app_override_supported(t: &DchuTransport) -> bool {
     t.read_app_settings(2, 7, 1).len() == 1
 }

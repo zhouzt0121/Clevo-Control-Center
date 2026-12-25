@@ -98,6 +98,10 @@ impl DchuTransport {
         }
     }
 
+    pub fn is_available(&self) -> bool {
+        true
+    }
+
     pub fn has_ex(&self) -> bool {
         self.set_buf_ex.is_some()
     }

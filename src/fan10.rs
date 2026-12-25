@@ -18,7 +18,7 @@
 //! EC returns incomplete tables (ID flagged with 0xC0, arrays zeroed) — then we fall back to
 //! CC40's profile XML (`C:\ComboKey\profile_Fan.xml`, active ProfileIndex = AppSettings p1[1]).
 
-use crate::win_dchu::DchuTransport;
+use crate::platform_dchu::DchuTransport;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -460,7 +460,7 @@ mod live_probe {
     #[test]
     #[ignore]
     fn probe_live_state() {
-        if let Ok(t) = crate::win_dchu::DchuTransport::load() {
+        if let Ok(t) = crate::platform_dchu::DchuTransport::load() {
             let s = super::read_state(&t);
             for i in 0..3 {
                 println!("fan{} id={:#x} max_rpm={} from_ec={} pts={:?}", i, s.headers[i].id, s.headers[i].max_rpm, s.from_ec[i], s.curves[i].pts.iter().map(|p| (p.temp, p.duty)).collect::<Vec<_>>());

@@ -1,0 +1,81 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["V*", "v*"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            artifact: clevo-control-center-windows-x64
+            kind: windows
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            artifact: clevo-control-center-linux-x64
+            kind: linux
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            artifact: clevo-control-center-macos-arm64
+            kind: macos
+          - os: macos-13
+            target: x86_64-apple-darwin
+            artifact: clevo-control-center-macos-x64
+            kind: macos
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Install Linux system dependencies
+        if: matrix.kind == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libx11-dev libxkbcommon-dev libwayland-dev libxcb1-dev libxrandr-dev libxi-dev libxcursor-dev libgl1-mesa-dev pkg-config
+
+      - name: Build (Windows)
+        if: matrix.kind == 'windows'
+        run: cargo build --release --target ${{ matrix.target }}
+
+      - name: Build (Linux / macOS)
+        if: matrix.kind != 'windows'
+        run: cargo build --release --target ${{ matrix.target }}
+
+      - name: Package (Windows)
+        if: matrix.kind == 'windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item "target/${{ matrix.target }}/release/clevo-cc-win.exe" "dist/Clevo-Control-Center.exe"
+          Compress-Archive -Path dist/Clevo-Control-Center.exe -DestinationPath "${{ matrix.artifact }}.zip"
+          Write-Output "ARTIFACT_FILE=${{ matrix.artifact }}.zip" >> $env:GITHUB_ENV
+
+      - name: Package (Linux / macOS)
+        if: matrix.kind != 'windows'
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp "target/${{ matrix.target }}/release/clevo-cc-win" dist/Clevo-Control-Center
+          cp README.md LICENSE-MIT.txt NOTICE.md dist/
+          tar -czf "${{ matrix.artifact }}.tar.gz" -C dist .
+          echo "ARTIFACT_FILE=${{ matrix.artifact }}.tar.gz" >> $GITHUB_ENV
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ env.ARTIFACT_FILE }}
+          if-no-files-found: error

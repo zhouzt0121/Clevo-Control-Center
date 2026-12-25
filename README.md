@@ -254,3 +254,34 @@ clevo-cc-rs/
 - 协议 crate `crates/clevo-proto` 来自 [BoringNeko/Clevo-cc30-linux](https://github.com/BoringNeko/Clevo-cc30-linux)（**MIT OR Apache-2.0**），保留原始版权与许可声明。
 - 视觉设计参数（`#0080FF` / `#1A8CFF` 强调色、24px 分组圆角、44×24 开关、40px 分段选择器、轮廓光与跟手光概念）参考 [ItosEO/COUI-Kit](https://github.com/ItosEO/COUI-Kit)（MPL-2.0）；`src/coui.rs` 全部为面向 `egui` 的原创 Rust 实现，不含 COUI-Kit 的 Kotlin/Java 源码。
 - ColorOS 为 OPPO 商标；Clevo / Control Center 名称归其各自所有者。本项目为个人非官方工具，详见 `NOTICE.md` 与 `LICENSE-MIT.txt`。
+
+---
+
+## 跨平台支持（Linux / macOS）
+
+本仓库同时支持 **Windows / Linux / macOS** 源码编译，并配有 GitHub Actions（`.github/workflows/build.yml`）在真实系统上自动构建四个平台产物（Windows x64、Linux x64、macOS Intel、macOS Apple Silicon），可在仓库 **Actions → Build** 页面下载构建产物。
+
+> 硬件控制依赖各平台的底层通道，能力并不对等：
+
+| 平台 | 界面（egui/eframe + COUI 视效） | 硬件控制通道 | 支持情况 |
+|---|---|---|---|
+| Windows | 完整 | 官方 `InsydeDCHU.dll` + Win32 / WMI / CoreAudio / NVML | 全功能（本程序原生平台） |
+| Linux | 完整 | `clevo-cc` DKMS 内核驱动的 sysfs（`/sys/kernel/clevo_cc`） | 驱动就绪后支持风扇监控/模式、性能模式、部分亮度与音量；**需先在 Linux 安装并加载内核驱动** |
+| macOS | 完整（界面、曲线编辑、JSON 导入导出、主题等均可运行） | 无 Insyde EC 硬件通道 | **仅界面与工具功能**，不支持控制这台机器的 EC 硬件，窗口上方会明确提示 |
+
+### Linux 说明
+
+1. 需先安装并加载内核驱动 `clevo-cc`（DKMS 模块绑定 ACPI 设备 `CLV0001`，参考 [BoringNeko/Clevo-cc30-linux](https://github.com/BoringNeko/Clevo-cc30-linux) 的 `kernel/clevo-cc` 目录）。注意上游驱动主要在 COLORFUL P15 23 上验证，**本机型（蓝天 V350SNX-HL）在 Linux 下尚未真机验证，使用前请按上游 `docs/porting-checklist.md` 核对 DSDT**。
+2. 若未检测到 `/sys/kernel/clevo_cc`，程序仍以「仅界面模式」启动，并在顶部显示黄色提示条。
+3. 屏幕亮度读写通过 `/sys/class/backlight/*`，音量通过 `pactl`（需要 PipeWire-Pulse / PulseAudio）；触摸板/摄像头/键锁等依赖 Windows 专有的 AppSettings 功能在 Linux 下不可用。
+4. 本地编译需要 X11/Wayland 开发库：
+
+```bash
+sudo apt-get install -y libx11-dev libxkbcommon-dev libwayland-dev libxcb1-dev libxrandr-dev libxi-dev libxcursor-dev libgl1-mesa-dev pkg-config fonts-noto-cjk
+cargo build --release
+```
+
+### macOS 说明
+
+- macOS 上没有本机（Intel Clevo / Insyde EC）的 DCHU 硬件通道，因此 macOS 版本定位是**跨平台界面与工具版本**：主题、页面布局、风扇曲线编辑与导入导出 JSON 等都可正常打开使用，硬件开关不会真实写入机器。
+- 直接在 macOS 上编译：`cargo build --release`（产物为 `target/release/clevo-cc-win`）。
